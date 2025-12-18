@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright 2018-2021 Guthix
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -38,6 +38,19 @@ class LoginDecoder(
     override fun decode(ctx: ChannelHandlerContext, inc: ByteBuf, out: MutableList<Any>) {
         if (!inc.isReadable(3)) return
         inc.markReaderIndex()
+        // DEBUG: dump first bytes if loginType doesn't match expected opcodes (14,15,16,18)
+        try {
+            val first = inc.getUnsignedByte(inc.readerIndex()).toInt()
+            if (first !in listOf(14, 15, 16, 18)) {
+                val n = minOf(inc.readableBytes(), 64)
+                val buf = ByteArray(n)
+                inc.getBytes(inc.readerIndex(), buf)
+                val hex = buf.joinToString(" ") { String.format("%02X", it) }
+                println("[LoginDecoder DEBUG] remote=${ctx.channel().remoteAddress()} first=$first hex=$hex")
+            }
+        } catch (t: Throwable) {
+            // best-effort debug printing
+        }
         val loginType = LoginType.find(inc.readUnsignedByte().toInt())
         val size = inc.readUnsignedShort()
         if (!inc.isReadable(size)) {
