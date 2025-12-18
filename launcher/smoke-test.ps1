@@ -1,4 +1,4 @@
-<#
+﻿<#
 Smoke test for the launcher (non-interactive).
 - Starts the server in foreground
 - Waits for TCP port (default 43594)

@@ -1,4 +1,4 @@
-name: Launcher Smoke Test (Windows)
+﻿name: Launcher Smoke Test (Windows)
 
 on:
   pull_request:

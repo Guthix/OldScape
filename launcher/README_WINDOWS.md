@@ -1,4 +1,4 @@
-Windows environment notes — Java and JDK setup
+﻿Windows environment notes â€” Java and JDK setup
 
 If you see "'java' is not recognized as an internal or external command" when launching the client, follow these steps:
 
@@ -8,7 +8,7 @@ If you see "'java' is not recognized as an internal or external command" when la
    C:\Program Files\Java\jdk-17
 
 3) Add the JDK bin directory to your PATH (so java and javac are found):
-   - Open Control Panel → System → Advanced system settings → Environment Variables
+   - Open Control Panel â†’ System â†’ Advanced system settings â†’ Environment Variables
    - Under System variables, edit PATH and add: %JAVA_HOME%\bin
    - Or add the full path: C:\Program Files\Java\jdk-17\bin
 
@@ -19,10 +19,9 @@ If you see "'java' is not recognized as an internal or external command" when la
 
 5) Re-run the launcher: double-click StartClient.bat. The launcher will pause and show helpful diagnostics if something is still missing.
 
-If you prefer PowerShell, the same steps apply — just ensure you open a new PowerShell after changing env vars.
+If you prefer PowerShell, the same steps apply â€” just ensure you open a new PowerShell after changing env vars.
 
 ---
-
 ## Server launcher modes (quick note)
 
 - Default (double-click): `StartServer.bat` spawns a separate window to run the server. The window will automatically close when the server exits. This is the normal, non-interactive mode.
@@ -50,4 +49,3 @@ If you prefer PowerShell, the same steps apply — just ensure you open a new Po
 
 ---
 Use foreground mode when you want to see stack traces or errors without opening log files.
-
