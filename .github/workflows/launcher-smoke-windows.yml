@@ -1,0 +1,26 @@
+name: Launcher Smoke Test (Windows)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build (assemble)
+        run: .\\gradlew.bat --no-daemon assemble -x test
+
+      - name: Run launcher smoke test
+        working-directory: oldscape/launcher
+        run: pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\\smoke-test.ps1 -TimeoutSeconds 180
+        shell: pwsh

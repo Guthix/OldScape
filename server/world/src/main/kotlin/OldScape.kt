@@ -103,5 +103,5 @@ object OldScape {
     }
 
     @ExperimentalSerializationApi
-    private fun loadMapSquareXteaKeys(path: Path): List<XteaConfig> = Json.decodeFromString(Files.readString(path))
+    private fun loadMapSquareXteaKeys(path: Path): List<XteaConfig> = Json { ignoreUnknownKeys = true }.decodeFromString(Files.readString(path))
 }
