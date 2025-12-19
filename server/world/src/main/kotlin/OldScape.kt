@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright 2018-2021 Guthix
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -103,5 +103,5 @@ object OldScape {
     }
 
     @ExperimentalSerializationApi
-    private fun loadMapSquareXteaKeys(path: Path): List<XteaConfig> = Json.decodeFromString(Files.readString(path))
+    private fun loadMapSquareXteaKeys(path: Path): List<XteaConfig> = Json { ignoreUnknownKeys = true }.decodeFromString(Files.readString(path))
 }

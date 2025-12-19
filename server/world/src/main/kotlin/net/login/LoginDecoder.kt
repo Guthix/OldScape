@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright 2018-2021 Guthix
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -24,9 +24,11 @@ import io.guthix.oldscape.server.net.IsaacRandomPair
 import io.guthix.oldscape.server.world.entity.ClientSettings
 import io.guthix.oldscape.server.world.entity.MachineSettings
 import io.netty.buffer.ByteBuf
+import io.netty.buffer.ByteBufUtil
 import io.netty.buffer.Unpooled
 import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.codec.ByteToMessageDecoder
+import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.math.BigInteger
 
@@ -35,10 +37,25 @@ class LoginDecoder(
     private val rsaPrivateKey: BigInteger,
     private val rsaMod: BigInteger
 ) : ByteToMessageDecoder() {
+    companion object {
+        private val logger = LoggerFactory.getLogger(LoginDecoder::class.java)
+    }
     override fun decode(ctx: ChannelHandlerContext, inc: ByteBuf, out: MutableList<Any>) {
-        if (!inc.isReadable(3)) return
-        inc.markReaderIndex()
-        val loginType = LoginType.find(inc.readUnsignedByte().toInt())
+        try {
+            if (!inc.isReadable(3)) return
+            inc.markReaderIndex()
+            // DEBUG: dump first bytes if loginType doesn't match expected opcodes (14,15,16,18)
+            try {
+                val first = inc.getUnsignedByte(inc.readerIndex()).toInt()
+                if (first !in listOf(14, 15, 16, 18)) {
+                    val n = minOf(inc.readableBytes(), 64)
+                    val hex = ByteBufUtil.hexDump(inc, inc.readerIndex(), n)
+                    logger.debug("[LoginDecoder] remote={} first={} hex={}", ctx.channel().remoteAddress(), first, hex)
+                }
+            } catch (t: Throwable) {
+                logger.debug("[LoginDecoder] debug dump failed: {}", t.toString())
+            }
+            val loginType = LoginType.find(inc.readUnsignedByte().toInt())
         val size = inc.readUnsignedShort()
         if (!inc.isReadable(size)) {
             inc.resetReaderIndex()
@@ -51,8 +68,13 @@ class LoginDecoder(
         inc.readByte() // param
         val encryptedSize = inc.readUnsignedShort()
         val rsaBuf = inc.decipherRsa(rsaPrivateKey, rsaMod, encryptedSize)
-        val encCheck = rsaBuf.readUnsignedByte().toInt()
-        if (encCheck != 1) throw IOException("RSA keys didn't match, first byte was $encCheck.")
+        val encCheck = try { rsaBuf.readUnsignedByte().toInt() } catch (t: Throwable) { logger.error("[LoginDecoder] failed reading encCheck", t); throw IOException("Error while decoding RSA block.") }
+        if (encCheck != 1) {
+            val readable = minOf(rsaBuf.readableBytes(), 64)
+            val decHex = ByteBufUtil.hexDump(rsaBuf, rsaBuf.readerIndex(), readable)
+            logger.error("[LoginDecoder] RSA keys didn't match, first byte was {}. Decrypted hex(first {} bytes)={}", encCheck, readable, decHex)
+            throw IOException("RSA keys didn't match, first byte was $encCheck.")
+        }
         val encodeSeed = IntArray(XTEA_KEY_SIZE) { rsaBuf.readInt() }
         val sessionId = rsaBuf.readLong()
         val authType = rsaBuf.readUnsignedByte().toInt()
@@ -89,12 +111,32 @@ class LoginDecoder(
                 machineSettings, crcs, isaacPair, ctx
             )
         )
+        } catch (t: Throwable) {
+            logger.error("[LoginDecoder] decode failed", t)
+            try { inc.resetReaderIndex() } catch (_: Throwable) {}
+            return
+        }
     }
 
     private fun ByteBuf.decipherRsa(exp: BigInteger, mod: BigInteger, size: Int): ByteBuf {
         val bytes = ByteArray(size)
         readBytes(bytes)
-        return Unpooled.wrappedBuffer(BigInteger(bytes).modPow(exp, mod).toByteArray())
+        try {
+            val encHex = ByteBufUtil.hexDump(bytes, 0, minOf(bytes.size, 64))
+            logger.debug("[LoginDecoder] RSA encrypted bytes(first {} bytes)={}", minOf(bytes.size, 64), encHex)
+            // Use unsigned BigInteger constructor to avoid sign issues
+            val out = BigInteger(1, bytes).modPow(exp, mod).toByteArray()
+            // strip leading zero if present (BigInteger may add it to indicate positive number)
+            val result = if (out.isNotEmpty() && out[0].toInt() == 0) out.copyOfRange(1, out.size) else out
+            val firstByte = if (result.isNotEmpty()) result[0].toInt() else -1
+            logger.debug("[LoginDecoder] RSA decrypted bytes size={} firstByte={}", result.size, firstByte)
+            return Unpooled.wrappedBuffer(result)
+        } catch (t: Throwable) {
+            val max = minOf(bytes.size, 512)
+            val hex = ByteBufUtil.hexDump(bytes, 0, max)
+            logger.error("[LoginDecoder] RSA decipher failed: size={} exception={} bytes(first {} bytes)={} ", size, t.toString(), max, hex)
+            throw t
+        }
     }
 
     private fun ByteBuf.decodeClientSettings(): ClientSettings {
