@@ -124,8 +124,13 @@ class LoginDecoder(
         try {
             val encHex = ByteBufUtil.hexDump(bytes, 0, minOf(bytes.size, 64))
             logger.debug("[LoginDecoder] RSA encrypted bytes(first {} bytes)={}", minOf(bytes.size, 64), encHex)
-            val out = BigInteger(bytes).modPow(exp, mod).toByteArray()
-            return Unpooled.wrappedBuffer(out)
+            // Use unsigned BigInteger constructor to avoid sign issues
+            val out = BigInteger(1, bytes).modPow(exp, mod).toByteArray()
+            // strip leading zero if present (BigInteger may add it to indicate positive number)
+            val result = if (out.isNotEmpty() && out[0].toInt() == 0) out.copyOfRange(1, out.size) else out
+            val firstByte = if (result.isNotEmpty()) result[0].toInt() else -1
+            logger.debug("[LoginDecoder] RSA decrypted bytes size={} firstByte={}", result.size, firstByte)
+            return Unpooled.wrappedBuffer(result)
         } catch (t: Throwable) {
             val max = minOf(bytes.size, 512)
             val hex = ByteBufUtil.hexDump(bytes, 0, max)
