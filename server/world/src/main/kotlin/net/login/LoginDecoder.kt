@@ -68,8 +68,13 @@ class LoginDecoder(
         inc.readByte() // param
         val encryptedSize = inc.readUnsignedShort()
         val rsaBuf = inc.decipherRsa(rsaPrivateKey, rsaMod, encryptedSize)
-        val encCheck = rsaBuf.readUnsignedByte().toInt()
-        if (encCheck != 1) throw IOException("RSA keys didn't match, first byte was $encCheck.")
+        val encCheck = try { rsaBuf.readUnsignedByte().toInt() } catch (t: Throwable) { logger.error("[LoginDecoder] failed reading encCheck", t); throw IOException("Error while decoding RSA block.") }
+        if (encCheck != 1) {
+            val readable = minOf(rsaBuf.readableBytes(), 64)
+            val decHex = ByteBufUtil.hexDump(rsaBuf, rsaBuf.readerIndex(), readable)
+            logger.error("[LoginDecoder] RSA keys didn't match, first byte was {}. Decrypted hex(first {} bytes)={}", encCheck, readable, decHex)
+            throw IOException("RSA keys didn't match, first byte was $encCheck.")
+        }
         val encodeSeed = IntArray(XTEA_KEY_SIZE) { rsaBuf.readInt() }
         val sessionId = rsaBuf.readLong()
         val authType = rsaBuf.readUnsignedByte().toInt()
@@ -106,12 +111,19 @@ class LoginDecoder(
                 machineSettings, crcs, isaacPair, ctx
             )
         )
+        } catch (t: Throwable) {
+            logger.error("[LoginDecoder] decode failed", t)
+            try { inc.resetReaderIndex() } catch (_: Throwable) {}
+            return
+        }
     }
 
     private fun ByteBuf.decipherRsa(exp: BigInteger, mod: BigInteger, size: Int): ByteBuf {
         val bytes = ByteArray(size)
         readBytes(bytes)
         try {
+            val encHex = ByteBufUtil.hexDump(bytes, 0, minOf(bytes.size, 64))
+            logger.debug("[LoginDecoder] RSA encrypted bytes(first {} bytes)={}", minOf(bytes.size, 64), encHex)
             val out = BigInteger(bytes).modPow(exp, mod).toByteArray()
             return Unpooled.wrappedBuffer(out)
         } catch (t: Throwable) {
